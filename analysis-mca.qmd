@@ -1,0 +1,96 @@
+---
+title: "Analyzing The Cultural Taste of Americans"
+author: "Omar Lizardo"
+date: "`r Sys.Date()`"
+---
+
+# Setup
+```{r setup, include=FALSE}
+    knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+    library(conflicted)
+    library(here)
+    library(dplyr)
+    library(tidyr)
+    library(ggplot2)
+    library(haven)
+    library(factoextra)
+    library(FactoMineR)
+    library(ggrepel)
+    library(stringr)
+    conflicts_prefer(dplyr::filter)
+    conflicts_prefer(dplyr::select)
+    conflicts_prefer(dplyr::summarize)
+```
+```{r Getting and Recoding Data}
+    source(here("recode.dat.R"))
+    dat <- recode.dat() |> 
+        select(ends_with(".f")) 
+    names(dat)
+```
+
+```{r MCA Analysis}
+    mfa.res <- MFA(
+        dat, 
+        graph = FALSE, 
+        group = c(13, 20, 13), 
+        type = c("n", "n", "n"),
+        name.group = c("Movies", "Music", "Television"), 
+        # num.group.sup = (5:6)        
+        # ind.sup = sups, 
+        # quali.sup = c(1:12), 
+        # quanti.sup = 13,
+        ncp = 10
+        )
+    col.names <- paste("Dim.", 1:10, sep = "")
+    colnames(pca.res$ind$coord) <- col.names
+    # colnames(pca.res$ind.sup$coord) <- col.names
+    # colnames(pca.res$quali.sup$coord) <- col.names
+```
+
+```{r Eigenvalue Plot}
+    p <- fviz_eig(mfa.res, choice = "eigenvalue")
+    p <- p + theme(text = element_text(size = 16))
+    p <- p + geom_hline(yintercept = 1, linetype = 2, 
+                        color = "red", linewidth = 1)
+    p + geom_text(label = paste0(round(mfa.res$eig[1:10, 2], 1),"%"), vjust=-1, hjust = 0.2,size = 5) + ggtitle("") + ylim(0, 2)
+    ggsave(here("Plots", "eig.png"), height = 10, width = 10) 
+```
+
+```{r}
+    source(here("varcor.R"))
+    varcor(mfa.res, d = 5, a = 1, b = 13, ts = 8, "varcor.movies.png")
+    varcor(mfa.res, d = 5, a = 14, b = 33, ts = 8, "varcor.music.png")
+    varcor(mfa.res, d = 5, a = 34, b = 46, ts = 8, "varcor.tv.png")
+```
+ 
+
+```{r}
+    contrib <- mfa.res$quali.var$cos2[, 2] +  mfa.res$quali.var$cos2[, 3]
+    contrib <- contrib[!grepl(".NA", names(contrib))]
+    contrib <- contrib/max(contrib)
+    cat.dat <-data.frame(mfa.res$quali.var$coord) |> 
+        filter(!grepl(".NA", rownames(mfa.res$quali.var$coord))) |> 
+        mutate(domain = c(
+                        rep("Movies", 39),
+                        rep("Music", 60),
+                        rep("Television", 39)
+                )
+            )
+    p <- ggplot(cat.dat, aes(x = Dim.2, y = Dim.3, color = domain, label = rownames(cat.dat)))
+    p <- p + geom_vline(xintercept = 0, color = "gray", linewidth = 1)
+    p <- p + geom_hline(yintercept = 0, color = "gray", linewidth = 1)
+    p <- p + geom_text_repel(
+        size = 5, 
+        max.overlaps = 200, 
+        fontface = "bold", 
+        alpha = contrib,
+        key_glyph = "rect"
+        )
+    p <- p + theme_minimal() + ggtitle("Cloud of Survey Response Options")
+    p <- p + theme(
+        legend.position = "bottom",
+        legend.title = element_blank(),
+        text = element_text(size = 18),
+        )
+    p
+```
